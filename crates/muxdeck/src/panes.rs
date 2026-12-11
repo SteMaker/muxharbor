@@ -557,6 +557,7 @@ impl canvas::Program<Message> for PanesView<'_> {
             });
         }
         geoms.push(overlay.into_geometry());
+        crate::profile::frame_drawn();
         geoms
     }
 

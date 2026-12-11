@@ -17,3 +17,6 @@ tokio = { version = "1", features = ["process", "io-util", "sync", "rt", "macros
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"
 directories = "6.0.0"
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }

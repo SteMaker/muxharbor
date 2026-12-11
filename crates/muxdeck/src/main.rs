@@ -76,6 +76,7 @@ fn is_wsl() -> bool {
 fn window_settings() -> iced::window::Settings {
     iced::window::Settings {
         size: iced::Size::new(1200.0, 760.0),
+        icon: iced::window::icon::from_rgba(include_bytes!("../../../assets/muxdeck-128.rgba").to_vec(), 128, 128).ok(),
         // Application ID (Wayland) / WM_CLASS (X11), used by Linux desktops
         // for window grouping and matching the .desktop file.
         #[cfg(target_os = "linux")]
@@ -498,6 +499,10 @@ impl App {
                     "v" => return iced::clipboard::read().map(Message::Paste),
                     "c" => return self.update(Message::Copy),
                     "p" => return operation::focus(Id::new(COMMAND_BAR)),
+                    "l" if profile::enabled() => {
+                        profile::mark();
+                        return Task::none();
+                    }
                     _ => None,
                 },
                 Key::Named(Named::PageUp) => Some(Act::PrevWindow),
@@ -558,6 +563,7 @@ impl App {
             .is_some_and(|ps| ps.term.mode().contains(TermMode::APP_CURSOR));
         if let Some(bytes) = keymap::encode(&key, text, mods, app_cursor) {
             if !bytes.is_empty() {
+                profile::key_sent();
                 s.send_bytes(&bytes);
             }
         }

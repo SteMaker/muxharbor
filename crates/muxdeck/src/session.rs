@@ -75,6 +75,8 @@ pub struct Session {
     pub clean_exit: bool,
     /// The server's session list changed; the app should refresh the host's list.
     pub sessions_changed: bool,
+    /// Number of full re-renders requested (all pane caches cleared); for tests/profiling.
+    pub invalidations: u64,
     conn: Connection,
     tx: Option<UnboundedSender<Vec<u8>>>,
     pending: HashMap<Tag, Req>,
@@ -97,6 +99,7 @@ impl Session {
             message: None,
             clean_exit: false,
             sessions_changed: false,
+            invalidations: 0,
             conn: Connection::new(),
             tx: None,
             pending: HashMap::new(),
@@ -192,6 +195,7 @@ impl Session {
 
     /// Force all panes to be re-rendered (layout, focus or status changes).
     pub fn invalidate(&mut self) {
+        self.invalidations += 1;
         self.panes.values().for_each(|p| p.cache.clear());
     }
 
@@ -200,13 +204,15 @@ impl Session {
         for m in self.conn.feed(bytes) {
             match m {
                 Msg::Reply(r) => {
-                    structural = true;
+                    // Most replies (e.g. to send-keys for every keystroke) change nothing
+                    // that is drawn; only re-render everything for those that do.
+                    let req = r.tag.and_then(|t| self.pending.get(&t));
+                    structural |= r.ok && matches!(req, Some(Req::ListWindows | Req::ListPanes | Req::Capture(_)));
                     self.reply(r)
                 }
                 // Output only invalidates its own pane (done in `event`).
-                Msg::Event(e @ (Event::Output { .. } | Event::ExtendedOutput { .. })) => self.event(e),
                 Msg::Event(e) => {
-                    structural = true;
+                    structural |= affects_layout(&e);
                     self.event(e)
                 }
             }
@@ -394,6 +400,7 @@ impl Session {
             Event::Output { pane, data } | Event::ExtendedOutput { pane, data, .. } => {
                 let ps = self.pane_entry(pane, Size { cols: 80, rows: 24 });
                 if !ps.capturing {
+                    crate::profile::output_arrived();
                     ps.term.feed(&data);
                     ps.cache.clear();
                     let n = ps.term.take_notifications();
@@ -445,6 +452,23 @@ impl Session {
             _ => {}
         }
     }
+}
+
+/// Events that change pane positions, the visible window, the active pane or the
+/// session state, i.e. require re-rendering every pane. Everything else (output,
+/// renames shown in tabs, status messages, ...) doesn't.
+fn affects_layout(e: &Event) -> bool {
+    matches!(
+        e,
+        Event::LayoutChange { .. }
+            | Event::WindowAdd(_)
+            | Event::WindowClose(_)
+            | Event::UnlinkedWindowClose(_)
+            | Event::WindowPaneChanged { .. }
+            | Event::SessionWindowChanged { .. }
+            | Event::SessionChanged { .. }
+            | Event::Exit(_)
+    )
 }
 
 fn version_ok(v: &str) -> bool {
@@ -591,9 +615,15 @@ mod tests {
         assert!(s.prefix.is_some());
         assert!(!s.prefix_table.0.is_empty());
 
-        // Typing goes through send-keys -H and comes back as %output.
+        // Typing goes through send-keys -H and comes back as %output; it must only
+        // re-render the pane itself, not invalidate the whole window per keystroke.
+        // Let the attach phase settle (resize → layout change, captures), then measure.
+        let settle = Instant::now() + Duration::from_millis(700);
+        pump_until(&mut s, "settled", &|s| s.pending.is_empty() && Instant::now() > settle);
+        let before = s.invalidations;
         s.send_bytes(b"echo HELLO-$((6*7))\r");
-        pump_until(&mut s, "echo output", &|s| screen(s).contains("HELLO-42"));
+        pump_until(&mut s, "echo output", &|s| screen(s).contains("HELLO-42") && s.pending.is_empty());
+        assert_eq!(s.invalidations, before, "keystroke replies/output must not re-render all panes");
 
         // Split: layout-change creates a second pane, sizes follow the layout.
         let first = s.active_pane().unwrap();

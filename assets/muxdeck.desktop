@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Muxdeck
+GenericName=tmux Session Manager
+Comment=Native GUI for local and remote (SSH) tmux sessions
+Exec=muxdeck
+Icon=muxdeck
+Terminal=false
+Categories=System;TerminalEmulator;Development;
+Keywords=tmux;ssh;terminal;remote;
+StartupWMClass=muxdeck
