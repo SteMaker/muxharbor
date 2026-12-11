@@ -84,3 +84,7 @@ Environment variables:
 cargo test --workspace
 MUXDECK_TEST_HOST=myserver cargo test -p muxdeck live_session   # end-to-end over SSH
 ```
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
