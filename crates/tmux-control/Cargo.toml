@@ -1,0 +1,8 @@
+[package]
+name = "tmux-control"
+description = "Parser and client state machine for the tmux control-mode protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

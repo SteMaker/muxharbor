@@ -1,0 +1,9 @@
+[package]
+name = "term-core"
+description = "Per-pane terminal state (alacritty_terminal) fed from tmux control-mode output, plus key encoding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+alacritty_terminal = "0.26"

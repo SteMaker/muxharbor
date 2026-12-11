@@ -1,0 +1,19 @@
+[package]
+name = "muxdeck"
+description = "Muxdeck — native GUI for local and remote (SSH) tmux sessions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "muxdeck"
+path = "src/main.rs"
+
+[dependencies]
+tmux-control = { path = "../tmux-control" }
+term-core = { path = "../term-core" }
+iced = { version = "0.14", features = ["canvas", "tokio", "advanced"] }
+tokio = { version = "1", features = ["process", "io-util", "sync", "rt", "macros", "time"] }
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"
+directories = "6.0.0"
