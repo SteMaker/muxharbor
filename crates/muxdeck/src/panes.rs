@@ -33,6 +33,13 @@ const ACCENT: Color = Color::from_rgb8(0x3b, 0x8e, 0xea);
 const SELECTION_BG: Rgb = Rgb { r: 0x26, g: 0x4f, b: 0x78 };
 const MULTI_CLICK: Duration = Duration::from_millis(400);
 
+/// Terminal font. Windows' generic monospace mapping is poor, so name a font
+/// every Windows version ships; elsewhere use the system's monospace font.
+#[cfg(windows)]
+pub const TERM_FONT: Font = Font::with_name("Consolas");
+#[cfg(not(windows))]
+pub const TERM_FONT: Font = Font::MONOSPACE;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Metrics {
     pub font_size: f32,
@@ -52,7 +59,7 @@ impl Metrics {
             bounds: Size::INFINITE,
             size: Pixels(font_size),
             line_height: LineHeight::Absolute(Pixels(cell_h)),
-            font: Font::MONOSPACE,
+            font: TERM_FONT,
             align_x: Alignment::Default,
             align_y: Vertical::Top,
             shaping: Shaping::Basic,
@@ -365,7 +372,7 @@ impl TextRuns {
             color: color(fg),
             size: Pixels(m.font_size),
             line_height: LineHeight::Absolute(Pixels(m.cell_h)),
-            font: if bold { Font { weight: font::Weight::Bold, ..Font::MONOSPACE } } else { Font::MONOSPACE },
+            font: if bold { Font { weight: font::Weight::Bold, ..TERM_FONT } } else { TERM_FONT },
             shaping,
             ..Text::default()
         }

@@ -1,6 +1,9 @@
 //! Muxdeck: a native GUI for local and remote (SSH) tmux sessions using tmux
 //! control mode. tmux windows are tabs, panes are drawn natively.
 
+// Release builds on Windows are GUI apps: no console window behind them.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod config;
 mod conn;
 mod hosts;
@@ -764,7 +767,7 @@ impl App {
                 "The computer to run the tmux session on.\n\n\
                  Enter an SSH host name or alias from ~/.ssh/config, an IP address, or user@host. \
                  Muxdeck connects with ssh using your SSH keys or ssh-agent.\n\n\
-                 Enter \"local\" for this computer.",
+                 Enter \"local\" for this computer (on Windows: tmux inside WSL).",
             ),
             text_input("e.g. myserver, user@10.0.0.5, local", &self.new_host).on_input(Message::NewHost).size(13),
             label(

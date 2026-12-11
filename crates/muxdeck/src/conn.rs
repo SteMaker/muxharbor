@@ -42,6 +42,26 @@ pub fn is_local(host: &str) -> bool {
 /// `tmux <args>` on `host`: run directly for "local", otherwise through the
 /// system ssh (reusing ~/.ssh/config, keys and agent). `long_lived` adds keepalives.
 pub fn tmux_command(host: &str, args: &[&str], long_lived: bool) -> tokio::process::Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut c = tmux_command_inner(host, args, long_lived);
+    // Don't flash a console window for every ssh/tmux process on Windows.
+    #[cfg(windows)]
+    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    c
+}
+
+fn tmux_command_inner(host: &str, args: &[&str], long_lived: bool) -> tokio::process::Command {
+    // Windows has no tmux: "local" means tmux inside WSL.
+    #[cfg(windows)]
+    if is_local(host) {
+        let mut c = tokio::process::Command::new("wsl.exe");
+        c.args(["-e", "tmux"]);
+        if let Ok(sock) = std::env::var("MUXDECK_LOCAL_SOCKET") {
+            c.args(["-L", &sock]);
+        }
+        c.args(args);
+        return c;
+    }
     if is_local(host) {
         let mut c = tokio::process::Command::new("tmux");
         // Optional separate server (tmux -L), e.g. for testing.
