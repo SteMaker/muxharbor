@@ -438,8 +438,8 @@ impl App {
                     s.set_client_size(c, r);
                 }
             }
-            Message::Key(keyboard::Event::KeyPressed { key, modifiers, text, .. }) => {
-                return self.key(key, modifiers, text.as_deref());
+            Message::Key(keyboard::Event::KeyPressed { key, modified_key, modifiers, text, .. }) => {
+                return self.key(keymap::effective_key(key, modified_key), modifiers, text.as_deref());
             }
             Message::Key(_) => {}
             Message::Paste(Some(t)) => self.paste(&t),

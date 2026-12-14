@@ -52,6 +52,18 @@ impl KeyName {
     }
 }
 
+/// The key the user means. iced's `key` ignores all modifiers including NumLock
+/// (numpad 7 is always Home, Shift+5 is `5`); `modified` applies all but Ctrl. Use
+/// the latter when it is a character, so the numpad types digits and bindings
+/// like `%` match. Otherwise keep `key` (e.g. Tab, arrows).
+pub fn effective_key(key: Key, modified: Key) -> Key {
+    if matches!(modified, Key::Character(_)) {
+        modified
+    } else {
+        key
+    }
+}
+
 /// tmux name for an iced key press, if it has one.
 pub fn tmux_key_name(key: &Key, mods: Modifiers) -> Option<KeyName> {
     let (ctrl, alt, shift) = (mods.control(), mods.alt(), mods.shift());
@@ -215,6 +227,23 @@ pub fn take_token(s: &str) -> Option<(String, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numlock_and_shift_are_applied() {
+        let ch = |c: &str| Key::Character(c.into());
+        let none = Modifiers::empty();
+        // NumLock on: digit; off: navigation key.
+        let k = effective_key(Key::Named(IN::Home), ch("7"));
+        assert_eq!(encode(&k, Some("7"), none, false), Some(b"7".to_vec()));
+        let k = effective_key(Key::Named(IN::Home), Key::Named(IN::Home));
+        assert_eq!(encode(&k, None, none, false), Some(b"\x1b[H".to_vec()));
+        // Shifted characters match bindings such as `prefix %`.
+        let k = effective_key(ch("5"), ch("%"));
+        assert_eq!(tmux_key_name(&k, Modifiers::SHIFT), Some(KeyName::parse("%")));
+        // Ctrl+Shift+letter still encodes as the control character.
+        let k = effective_key(ch("a"), ch("A"));
+        assert_eq!(encode(&k, None, Modifiers::CTRL | Modifiers::SHIFT, false), Some(vec![1]));
+    }
 
     #[test]
     fn key_names() {

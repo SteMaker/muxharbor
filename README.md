@@ -54,6 +54,20 @@ install -Dm644 assets/muxdeck-256.png ~/.local/share/icons/hicolor/256x256/apps/
 
 The `.desktop` file runs `muxdeck` from your `PATH` (e.g. after `cargo install`).
 
+### Uninstall
+
+- **Windows:** delete the unzipped folder and `%APPDATA%\muxdeck`.
+- **Linux:** run `cargo uninstall muxdeck` (if installed with cargo), then remove
+  the menu entry, icons and settings:
+
+  ```sh
+  rm -f ~/.local/share/applications/muxdeck.desktop
+  rm -f ~/.local/share/icons/hicolor/*/apps/muxdeck.*
+  rm -rf ~/.config/muxdeck
+  ```
+
+tmux sessions keep running on their machines; uninstalling doesn't end them.
+
 ## Shortcuts
 
 | Keys | Action |
@@ -71,7 +85,8 @@ The `.desktop` file runs `muxdeck` from your `PATH` (e.g. after `cargo install`)
 
 ## Configuration
 
-Known hosts are stored in `~/.config/muxdeck/config.toml`.
+Known hosts are stored in `~/.config/muxdeck/config.toml`
+(Windows: `%APPDATA%\muxdeck\config\config.toml`).
 
 Environment variables:
 
@@ -98,6 +113,11 @@ Environment variables:
 cargo test --workspace
 MUXDECK_TEST_HOST=myserver cargo test -p muxdeck live_session   # end-to-end over SSH
 ```
+
+## Code signing policy
+
+Windows releases are not signed yet. Build process, team roles and privacy policy
+are described in the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## License
 

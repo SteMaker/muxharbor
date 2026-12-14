@@ -11,3 +11,7 @@ Native GUI for tmux sessions on local and remote machines (tmux control mode ove
 4. "local" runs tmux inside **WSL** (`wsl.exe -e tmux`), if WSL with tmux is installed.
 
 Requires tmux 3.2 or newer on the machine you connect to.
+
+### Code signing policy
+
+See the [code signing policy](https://github.com/SteMaker/muxdeck/blob/main/CODE_SIGNING_POLICY.md), which includes the privacy policy.
