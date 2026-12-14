@@ -1,6 +1,6 @@
 # Code signing policy
 
-> **Status:** Muxdeck releases are **not signed yet**. The project intends to
+> **Status:** Muxharbor releases are **not signed yet**. The project intends to
 > apply for free code signing by the SignPath Foundation. This policy applies to
 > all signed releases from the moment signing is available.
 
@@ -9,7 +9,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ## What is signed
 
-Only `muxdeck.exe`, the Windows program built from this repository. Signed files
+Only `muxharbor.exe`, the Windows program built from this repository. Signed files
 show "SignPath Foundation" as the publisher. Third-party binaries are not signed
 with this certificate.
 
@@ -39,9 +39,9 @@ specifically requested by the user or the person installing or operating it.
 
 In detail:
 
-- Muxdeck has no telemetry, no update check and no user accounts.
+- Muxharbor has no telemetry, no update check and no user accounts.
 - It connects only to machines the user has added, through the system's own `ssh`
-  program. Added machines are saved, and Muxdeck contacts them again at startup
+  program. Added machines are saved, and Muxharbor contacts them again at startup
   to list their tmux sessions, until the user removes them with "Forget".
 - Names of added machines are stored only on the user's computer, in the
   [configuration file](README.md#configuration). Passwords and keys are not
@@ -50,5 +50,5 @@ In detail:
 ## Reporting a problem
 
 Please report suspicious files or violations of this policy as a
-[GitHub issue](https://github.com/SteMaker/muxdeck/issues). Misuse of a SignPath
+[GitHub issue](https://github.com/SteMaker/muxharbor/issues). Misuse of a SignPath
 Foundation certificate can also be reported to support@signpath.io.

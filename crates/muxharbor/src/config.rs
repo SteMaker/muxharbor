@@ -1,6 +1,6 @@
 //! Persistent settings: `config.toml` in the platform config directory
-//! (`~/.config/muxdeck/` on Linux, `%APPDATA%\muxdeck\config\` on Windows).
-//! `MUXDECK_CONFIG_DIR` overrides the directory (used for testing).
+//! (`~/.config/muxharbor/` on Linux, `%APPDATA%\muxharbor\config\` on Windows).
+//! `MUXHARBOR_CONFIG_DIR` overrides the directory (used for testing).
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -14,17 +14,37 @@ pub struct Config {
 
 impl Config {
     pub fn path() -> Option<PathBuf> {
-        let dir = match std::env::var_os("MUXDECK_CONFIG_DIR") {
+        let dir = match std::env::var_os("MUXHARBOR_CONFIG_DIR") {
             Some(d) => PathBuf::from(d),
-            None => directories::ProjectDirs::from("", "", "muxdeck")?.config_dir().to_path_buf(),
+            None => directories::ProjectDirs::from("", "", "muxharbor")?.config_dir().to_path_buf(),
         };
         Some(dir.join("config.toml"))
     }
 
+    /// Config file of versions before 0.2, when the app was called Muxdeck.
+    fn old_path() -> Option<PathBuf> {
+        if std::env::var_os("MUXHARBOR_CONFIG_DIR").is_some() {
+            return None;
+        }
+        Some(directories::ProjectDirs::from("", "", "muxdeck")?.config_dir().join("config.toml"))
+    }
+
     /// Load the config; a missing or unreadable file yields the defaults.
     pub fn load() -> Self {
-        Self::path()
-            .and_then(|p| std::fs::read_to_string(p).ok())
+        let config = Self::load_from(Self::path(), Self::old_path());
+        // Take over the old file right away, so that it can be deleted.
+        if !config.hosts.is_empty() && Self::path().is_some_and(|p| !p.exists()) {
+            if let Err(e) = config.save() {
+                eprintln!("muxharbor: could not save config: {e}");
+            }
+        }
+        config
+    }
+
+    /// Reads `old` only while `path` doesn't exist yet.
+    fn load_from(path: Option<PathBuf>, old: Option<PathBuf>) -> Self {
+        let file = path.filter(|p| p.exists()).or(old);
+        file.and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|s| toml::from_str(&s).ok())
             .unwrap_or_default()
     }
@@ -55,6 +75,20 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_hosts_from_the_old_app_name() {
+        let dir = std::env::temp_dir().join(format!("muxharbor-config-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (new, old) = (dir.join("new.toml"), dir.join("old.toml"));
+        std::fs::write(&old, "hosts = [\"myserver\"]").unwrap();
+        let load = || Config::load_from(Some(new.clone()), Some(old.clone())).hosts;
+        assert_eq!(load(), ["myserver"]);
+        // Once saved under the new name, the old file no longer matters.
+        std::fs::write(&new, "hosts = []").unwrap();
+        assert!(load().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn roundtrip_and_hosts() {

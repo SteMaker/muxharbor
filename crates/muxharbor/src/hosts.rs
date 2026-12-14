@@ -76,14 +76,14 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn list_and_kill_local() {
-        // A private tmux server (MUXDECK_LOCAL_SOCKET → tmux -L) keeps the user's server untouched.
+        // A private tmux server (MUXHARBOR_LOCAL_SOCKET → tmux -L) keeps the user's server untouched.
         if std::process::Command::new("tmux").arg("-V").output().is_err() {
             return;
         }
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         // A host with no reachable server must not be an error.
-        let sock = format!("muxdeck-hosts-test-{}", std::process::id());
-        std::env::set_var("MUXDECK_LOCAL_SOCKET", &sock);
+        let sock = format!("muxharbor-hosts-test-{}", std::process::id());
+        std::env::set_var("MUXHARBOR_LOCAL_SOCKET", &sock);
         assert_eq!(rt.block_on(list_sessions("local".into())), Ok(vec![]));
         let tmux = |a: &[&str]| std::process::Command::new("tmux").args(["-L", &sock, "-f", "/dev/null"]).args(a).status().unwrap();
         tmux(&["new-session", "-d", "-s", "alpha"]);

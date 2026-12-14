@@ -1,4 +1,4 @@
-//! Opt-in diagnostics (`MUXDECK_PROFILE=1`, output on stderr), cheap enough to
+//! Opt-in diagnostics (`MUXHARBOR_PROFILE=1`, output on stderr), cheap enough to
 //! leave running all day:
 //! - every 10 s (when something happened): a timestamped summary with memory use,
 //!   keystroke latency and average/max durations of the timed sections;
@@ -15,7 +15,7 @@ const SLOW_KEY: Duration = Duration::from_millis(30);
 
 pub fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("MUXDECK_PROFILE").is_some())
+    *ON.get_or_init(|| std::env::var_os("MUXHARBOR_PROFILE").is_some())
 }
 
 /// Wall-clock time of day, UTC, with milliseconds (no extra dependencies).
@@ -117,9 +117,9 @@ pub fn mark() {
 
 // ---- keystroke latency ------------------------------------------------------
 //
-// Measured from the moment Muxdeck handles a key until the frame showing tmux's
-// echo has been drawn, split into key→echo (ssh + tmux) and echo→drawn (Muxdeck).
-// Time the key spent in the OS/WSLg before reaching Muxdeck is not visible here;
+// Measured from the moment Muxharbor handles a key until the frame showing tmux's
+// echo has been drawn, split into key→echo (ssh + tmux) and echo→drawn (Muxharbor).
+// Time the key spent in the OS/WSLg before reaching Muxharbor is not visible here;
 // a stalled event loop shows up as high frame/data times instead.
 
 struct KeyTrace {

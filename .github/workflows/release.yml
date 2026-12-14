@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.1.0 to build Muxdeck for Windows and publish a GitHub
+# Push a tag like v0.1.0 to build Muxharbor for Windows and publish a GitHub
 # Release with the zip attached. "Run workflow" (manual) only builds and keeps
 # the zip as a workflow artifact.
 on:
@@ -27,20 +27,20 @@ jobs:
         run: cargo test --workspace --release
 
       - name: Build
-        run: cargo build --release -p muxdeck
+        run: cargo build --release -p muxharbor
 
       - name: Package
         shell: pwsh
         run: |
-          $name = "muxdeck-${{ github.ref_name }}-windows-x64"
+          $name = "muxharbor-${{ github.ref_name }}-windows-x64"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
-          Copy-Item target/release/muxdeck.exe, LICENSE, README.md "dist/$name/"
+          Copy-Item target/release/muxharbor.exe, LICENSE, README.md "dist/$name/"
           Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
           "ZIP=dist/$name.zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - uses: actions/upload-artifact@v4
         with:
-          name: muxdeck-windows-x64
+          name: muxharbor-windows-x64
           path: ${{ env.ZIP }}
 
       - name: Publish GitHub Release
@@ -53,5 +53,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" --clobber
           else
-            gh release create "$TAG" "$ZIP" --title "Muxdeck $TAG" --notes-file .github/release-notes.md
+            gh release create "$TAG" "$ZIP" --title "Muxharbor $TAG" --notes-file .github/release-notes.md
           fi

@@ -1,11 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/tmux-control", "crates/term-core", "crates/muxdeck"]
+members = ["crates/tmux-control", "crates/term-core", "crates/muxharbor"]
 
 [workspace.package]
 edition = "2021"
 license = "Apache-2.0"
-version = "0.1.2"
+version = "0.2.0"
 
 [profile.release]
 lto = "thin"

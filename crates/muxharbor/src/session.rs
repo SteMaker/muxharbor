@@ -527,7 +527,7 @@ mod tests {
     }
 
     /// End-to-end against a real tmux server on a separate socket (skipped
-    /// without tmux). Set `MUXDECK_TEST_HOST=<ssh host>` to run it over SSH.
+    /// without tmux). Set `MUXHARBOR_TEST_HOST=<ssh host>` to run it over SSH.
     #[cfg(unix)]
     #[test]
     fn live_session() {
@@ -536,8 +536,8 @@ mod tests {
         use std::sync::mpsc;
         use std::time::{Duration, Instant};
 
-        let host = std::env::var("MUXDECK_TEST_HOST").ok();
-        let sock = format!("muxdeck-test-{}", std::process::id());
+        let host = std::env::var("MUXHARBOR_TEST_HOST").ok();
+        let sock = format!("muxharbor-test-{}", std::process::id());
         // Builds `tmux -L <sock> <args>`, locally or through ssh.
         let tmux_cmd = |args: &[&str]| -> Proc {
             let base = ["-L", sock.as_str(), "-f", "/dev/null"];

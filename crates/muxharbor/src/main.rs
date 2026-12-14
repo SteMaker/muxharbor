@@ -1,4 +1,4 @@
-//! Muxdeck: a native GUI for local and remote (SSH) tmux sessions using tmux
+//! Muxharbor: a native GUI for local and remote (SSH) tmux sessions using tmux
 //! control mode. tmux windows are tabs, panes are drawn natively.
 
 // Release builds on Windows are GUI apps: no console window behind them.
@@ -6,6 +6,7 @@
 
 mod config;
 mod conn;
+mod field_keys;
 mod hosts;
 mod keymap;
 mod panes;
@@ -14,6 +15,7 @@ mod session;
 
 use config::Config;
 use conn::{ConnEvent, Spec};
+use field_keys::{field_keys, FieldKey};
 use hosts::RemoteSession;
 use std::collections::HashMap;
 use iced::keyboard::{self, key::Named, Key, Modifiers};
@@ -30,12 +32,14 @@ use term_core::palette;
 use tmux_control::{Command, PaneId, Split, WindowId};
 
 const COMMAND_BAR: &str = "command-bar";
+const MACHINE_FIELD: &str = "machine-field";
+const SESSION_FIELD: &str = "session-field";
 
 fn main() -> iced::Result {
     select_display_backend();
     iced::application(App::new, App::update, App::view)
         .title(App::title)
-        .settings(iced::Settings { id: Some("muxdeck".into()), ..Default::default() })
+        .settings(iced::Settings { id: Some("muxharbor".into()), ..Default::default() })
         .window(window_settings())
         .subscription(App::subscription)
         .theme(|_: &App| Theme::Dark)
@@ -44,7 +48,7 @@ fn main() -> iced::Result {
 
 /// Choose X11 or Wayland before the windowing system starts.
 ///
-/// `MUXDECK_BACKEND=x11|wayland` forces one. Otherwise, under WSLg we prefer
+/// `MUXHARBOR_BACKEND=x11|wayland` forces one. Otherwise, under WSLg we prefer
 /// X11: there the window gets a server-side frame (shown as a normal Windows
 /// window with native resize borders and cursors), whereas on WSLg's Wayland
 /// the window draws its own thin frame and no cursor theme is installed, so
@@ -52,7 +56,7 @@ fn main() -> iced::Result {
 fn select_display_backend() {
     #[cfg(target_os = "linux")]
     {
-        let forced = std::env::var("MUXDECK_BACKEND").unwrap_or_default().to_ascii_lowercase();
+        let forced = std::env::var("MUXHARBOR_BACKEND").unwrap_or_default().to_ascii_lowercase();
         let has_x11 = std::env::var_os("DISPLAY").is_some();
         let prefer_x11 = match forced.as_str() {
             "x11" => true,
@@ -76,12 +80,12 @@ fn is_wsl() -> bool {
 fn window_settings() -> iced::window::Settings {
     iced::window::Settings {
         size: iced::Size::new(1200.0, 760.0),
-        icon: iced::window::icon::from_rgba(include_bytes!("../../../assets/muxdeck-128.rgba").to_vec(), 128, 128).ok(),
+        icon: iced::window::icon::from_rgba(include_bytes!("../../../assets/muxharbor-128.rgba").to_vec(), 128, 128).ok(),
         // Application ID (Wayland) / WM_CLASS (X11), used by Linux desktops
         // for window grouping and matching the .desktop file.
         #[cfg(target_os = "linux")]
         platform_specific: iced::window::settings::PlatformSpecific {
-            application_id: "muxdeck".into(),
+            application_id: "muxharbor".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -142,6 +146,7 @@ pub enum Message {
     Copy,
     GridResized(u16, u16),
     Key(keyboard::Event),
+    FieldKey(FieldKey),
     Paste(Option<String>),
     CommandInput(String),
     CommandSubmit,
@@ -192,7 +197,7 @@ impl App {
             config: Config::load(),
             host_lists: HashMap::new(),
         };
-        // `muxdeck [HOST [SESSION]]` connects right away.
+        // `muxharbor [HOST [SESSION]]` connects right away.
         let args: Vec<String> = std::env::args().skip(1).collect();
         if let Some(host) = args.first() {
             let name = args.get(1).cloned().unwrap_or_else(|| "main".into());
@@ -244,8 +249,8 @@ impl App {
 
     fn title(&self) -> String {
         match self.session() {
-            Some(s) => format!("{} — Muxdeck", s.spec.label()),
-            None => "Muxdeck".into(),
+            Some(s) => format!("{} — Muxharbor", s.spec.label()),
+            None => "Muxharbor".into(),
         }
     }
 
@@ -270,7 +275,7 @@ impl App {
         }
         if self.config.add_host(&host) {
             if let Err(e) = self.config.save() {
-                eprintln!("muxdeck: could not save config: {e}");
+                eprintln!("muxharbor: could not save config: {e}");
             }
         }
         let id = self.next_id;
@@ -333,7 +338,7 @@ impl App {
                 }
                 self.config.remove_host(&h);
                 if let Err(e) = self.config.save() {
-                    eprintln!("muxdeck: could not save config: {e}");
+                    eprintln!("muxharbor: could not save config: {e}");
                 }
                 self.host_lists.remove(&h);
             }
@@ -442,6 +447,7 @@ impl App {
                 return self.key(keymap::effective_key(key, modified_key), modifiers, text.as_deref());
             }
             Message::Key(_) => {}
+            Message::FieldKey(k) => return self.field_key(k),
             Message::Paste(Some(t)) => self.paste(&t),
             Message::Paste(None) => {}
             Message::CommandInput(c) => self.command = c,
@@ -486,22 +492,39 @@ impl App {
         Task::none()
     }
 
-    fn key(&mut self, key: Key, mods: Modifiers, text: Option<&str>) -> Task<Message> {
-        // App shortcuts: Ctrl+Shift+<key> never reach the terminal.
+    /// A key the focused text field has no use for: Tab moves between the fields of
+    /// the "New session" form, app shortcuts work, anything else is dropped. It
+    /// must not end up in the terminal.
+    fn field_key(&mut self, FieldKey { field, key, modifiers }: FieldKey) -> Task<Message> {
+        if let Key::Named(Named::Tab) = key {
+            // Two fields, so Tab and Shift+Tab both go to the other one.
+            return if field == Some(Id::new(MACHINE_FIELD)) {
+                operation::focus(Id::new(SESSION_FIELD))
+            } else if field == Some(Id::new(SESSION_FIELD)) {
+                operation::focus(Id::new(MACHINE_FIELD))
+            } else {
+                Task::none()
+            };
+        }
+        self.app_shortcut(&key, modifiers).unwrap_or_else(Task::none)
+    }
+
+    /// App shortcuts: Ctrl+Shift+<key>.
+    fn app_shortcut(&mut self, key: &Key, mods: Modifiers) -> Option<Task<Message>> {
         if mods.control() && mods.shift() {
-            let act = match &key {
+            let act = match key {
                 Key::Character(c) => match c.to_lowercase().as_str() {
                     "d" => Some(Act::SplitRight),
                     "e" => Some(Act::SplitDown),
                     "t" => Some(Act::NewWindow),
                     "w" => Some(Act::ClosePane),
                     "z" => Some(Act::Zoom),
-                    "v" => return iced::clipboard::read().map(Message::Paste),
-                    "c" => return self.update(Message::Copy),
-                    "p" => return operation::focus(Id::new(COMMAND_BAR)),
+                    "v" => return Some(iced::clipboard::read().map(Message::Paste)),
+                    "c" => return Some(self.update(Message::Copy)),
+                    "p" => return Some(operation::focus(Id::new(COMMAND_BAR))),
                     "l" if profile::enabled() => {
                         profile::mark();
-                        return Task::none();
+                        return Some(Task::none());
                     }
                     _ => None,
                 },
@@ -509,9 +532,15 @@ impl App {
                 Key::Named(Named::PageDown) => Some(Act::NextWindow),
                 _ => None,
             };
-            if let Some(a) = act {
-                return self.act(a);
-            }
+            return act.map(|a| self.act(a));
+        }
+        None
+    }
+
+    fn key(&mut self, key: Key, mods: Modifiers, text: Option<&str>) -> Task<Message> {
+        // App shortcuts never reach the terminal.
+        if let Some(task) = self.app_shortcut(&key, mods) {
+            return task;
         }
         // Local scrollback.
         if mods.shift() && !mods.control() {
@@ -687,7 +716,7 @@ impl App {
     // ---- view --------------------------------------------------------------
 
     fn view(&self) -> Element<'_, Message> {
-        row![self.sidebar(), rule::vertical(1), self.main_area()].into()
+        field_keys(row![self.sidebar(), rule::vertical(1), self.main_area()], Message::FieldKey).into()
     }
 
     fn sidebar(&self) -> Element<'_, Message> {
@@ -772,23 +801,27 @@ impl App {
                 "Machine",
                 "The computer to run the tmux session on.\n\n\
                  Enter an SSH host name or alias from ~/.ssh/config, an IP address, or user@host. \
-                 Muxdeck connects with ssh using your SSH keys or ssh-agent.\n\n\
+                 Muxharbor connects with ssh using your SSH keys or ssh-agent.\n\n\
                  Enter \"local\" for this computer (on Windows: tmux inside WSL).",
             ),
-            text_input("e.g. myserver, user@10.0.0.5, local", &self.new_host).on_input(Message::NewHost).size(13),
+            text_input("e.g. myserver, user@10.0.0.5, local", &self.new_host)
+                .id(Id::new(MACHINE_FIELD))
+                .on_input(Message::NewHost)
+                .size(13),
             label(
                 "Session name",
                 "Name of the tmux session.\n\n\
-                 If a session with this name is already running on the machine, Muxdeck attaches to it; \
+                 If a session with this name is already running on the machine, Muxharbor attaches to it; \
                  otherwise a new session is started.",
             ),
             text_input("e.g. work", &self.new_name)
+                .id(Id::new(SESSION_FIELD))
                 .on_input(Message::NewName)
                 .on_submit(Message::Connect)
                 .size(13),
             tip_at(
                 button(text("Start or attach")).on_press(Message::Connect).width(Fill),
-                "Open the session in Muxdeck; it keeps running on the machine when you close the app",
+                "Open the session in Muxharbor; it keeps running on the machine when you close the app",
                 tooltip::Position::Top,
             ),
         ]
@@ -956,6 +989,120 @@ fn confirm_inner(cmd: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use iced::event::Status::{Captured, Ignored};
+    use iced::{event, mouse, Event, Renderer, Size};
+    use iced_test::core::renderer::Headless;
+    use iced_test::futures::futures::{executor::block_on, StreamExt};
+    use iced_test::runtime::user_interface::{Cache, UserInterface};
+    use iced_test::runtime::{task, Action};
+    use iced_test::{core::clipboard, simulator};
+
+    /// Runs the real app UI without a window, including focus changes.
+    struct Ui {
+        app: App,
+        cache: Cache,
+        renderer: Renderer,
+        cursor: mouse::Cursor,
+    }
+
+    impl Ui {
+        /// The app with one attached session, so that its pane could receive keys.
+        fn new() -> Self {
+            let app = App {
+                sessions: vec![Session::with_layout("b25d,80x24,0,0,0")],
+                active: Some(1),
+                next_id: 2,
+                new_host: String::new(),
+                new_name: String::new(),
+                command: String::new(),
+                prefix_mode: false,
+                metrics: Metrics::new(14.0),
+                palette: palette::Theme::default(),
+                grid: None,
+                config: Config::default(),
+                host_lists: HashMap::new(),
+            };
+            let renderer = block_on(Renderer::new(iced::Font::DEFAULT, 16.0.into(), Some("tiny-skia"))).unwrap();
+            Ui { app, cache: Cache::new(), renderer, cursor: mouse::Cursor::Unavailable }
+        }
+
+        /// Returns whether the first event was used by the UI; ignored keys go to the pane.
+        fn events(&mut self, events: Vec<Event>) -> event::Status {
+            let size = Size::new(1200.0, 760.0);
+            let mut messages = Vec::new();
+            let cache = std::mem::take(&mut self.cache);
+            let mut ui = UserInterface::build(self.app.view(), size, cache, &mut self.renderer);
+            let (_, status) = ui.update(&events, self.cursor, &mut self.renderer, &mut clipboard::Null, &mut messages);
+            self.cache = ui.into_cache();
+            for m in messages {
+                let task = self.app.update(m);
+                let Some(mut actions) = task::into_stream(task) else { continue };
+                while let Some(a) = block_on(actions.next()) {
+                    if let Action::Widget(mut op) = a {
+                        let cache = std::mem::take(&mut self.cache);
+                        let mut ui = UserInterface::build(self.app.view(), size, cache, &mut self.renderer);
+                        ui.operate(&self.renderer, op.as_mut());
+                        self.cache = ui.into_cache();
+                    }
+                }
+            }
+            status[0]
+        }
+
+        fn click(&mut self, field: &'static str) {
+            let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), (1200.0, 760.0), self.app.view());
+            let target = sim.find(iced_test::selector::id(Id::new(field))).unwrap();
+            drop(sim);
+            self.cursor = mouse::Cursor::Available(target.bounds().center());
+            self.events(simulator::click().collect());
+        }
+
+        fn key(&mut self, key: Named, modifiers: Modifiers) -> event::Status {
+            let mut e = simulator::press_key(Key::Named(key), None);
+            if let Event::Keyboard(keyboard::Event::KeyPressed { modifiers: m, .. }) = &mut e {
+                *m = modifiers;
+            }
+            self.events(vec![e])
+        }
+
+        fn write(&mut self, text: &str) {
+            for c in text.chars() {
+                self.events(simulator::typewrite(&c.to_string()).collect());
+            }
+        }
+    }
+
+    #[test]
+    fn tab_moves_between_the_new_session_fields() {
+        let mut ui = Ui::new();
+        // Nothing focused: keys belong to the pane.
+        assert_eq!(ui.key(Named::Tab, Modifiers::empty()), Ignored);
+
+        ui.click(MACHINE_FIELD);
+        ui.write("myserver");
+        assert_eq!(ui.key(Named::Tab, Modifiers::empty()), Captured);
+        ui.write("work");
+        assert_eq!((ui.app.new_host.as_str(), ui.app.new_name.as_str()), ("myserver", "work"));
+        assert_eq!(ui.key(Named::Tab, Modifiers::SHIFT), Captured);
+        ui.write("2");
+        assert_eq!((ui.app.new_host.as_str(), ui.app.new_name.as_str()), ("myserver2", "work"));
+    }
+
+    #[test]
+    fn field_keys_do_not_reach_the_pane() {
+        let mut ui = Ui::new();
+        for field in [MACHINE_FIELD, COMMAND_BAR] {
+            ui.click(field);
+            for key in [Named::Enter, Named::ArrowUp, Named::ArrowDown, Named::PageUp, Named::F5, Named::Tab] {
+                assert_eq!(ui.key(key, Modifiers::empty()), Captured, "{key:?} in {field}");
+                ui.click(field);
+            }
+        }
+        // Leaving the field gives the keyboard back to the pane.
+        ui.key(Named::Escape, Modifiers::empty());
+        assert_eq!(ui.key(Named::ArrowUp, Modifiers::empty()), Ignored);
+    }
 
     #[test]
     fn confirm() {

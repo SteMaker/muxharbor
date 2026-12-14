@@ -1,16 +1,16 @@
-# Muxdeck
+# Muxharbor
 
-<img src="assets/muxdeck-128.png" alt="Muxdeck icon" width="96" align="right">
+<img src="assets/muxharbor-128.png" alt="Muxharbor icon" width="96" align="right">
 
 A native desktop GUI for tmux sessions on local and remote machines.
 
-Muxdeck connects to tmux over SSH using tmux's **control mode** (`tmux -C`) and
+Muxharbor connects to tmux over SSH using tmux's **control mode** (`tmux -C`) and
 draws everything natively: tmux windows become tabs, panes become real split
 views with draggable dividers, and all sessions on all your machines are listed
 in one sidebar. Your tmux shortcuts (including your own `.tmux.conf` bindings)
 keep working, but you don't need to know them — the common actions are buttons.
 
-Sessions live on the server: close Muxdeck and they keep running; start it
+Sessions live on the server: close Muxharbor and they keep running; start it
 again and it lists them so you can re-attach.
 
 ## Features
@@ -36,34 +36,34 @@ again and it lists them so you can re-attach.
 
 ```sh
 cargo build --release
-./target/release/muxdeck                  # open the app, connect from the sidebar
-./target/release/muxdeck myserver work    # connect to session "work" on host "myserver"
-./target/release/muxdeck local main       # tmux session on this machine
+./target/release/muxharbor                  # open the app, connect from the sidebar
+./target/release/muxharbor myserver work    # connect to session "work" on host "myserver"
+./target/release/muxharbor local main       # tmux session on this machine
 ```
 
-Install into `~/.cargo/bin`: `cargo install --path crates/muxdeck`
+Install into `~/.cargo/bin`: `cargo install --path crates/muxharbor`
 
-Add Muxdeck with its icon to the desktop's application menu (on WSL this also
+Add Muxharbor with its icon to the desktop's application menu (on WSL this also
 creates a Windows Start menu entry):
 
 ```sh
-install -Dm644 assets/muxdeck.desktop ~/.local/share/applications/muxdeck.desktop
-install -Dm644 assets/muxdeck.svg ~/.local/share/icons/hicolor/scalable/apps/muxdeck.svg
-install -Dm644 assets/muxdeck-256.png ~/.local/share/icons/hicolor/256x256/apps/muxdeck.png
+install -Dm644 assets/muxharbor.desktop ~/.local/share/applications/muxharbor.desktop
+install -Dm644 assets/muxharbor.svg ~/.local/share/icons/hicolor/scalable/apps/muxharbor.svg
+install -Dm644 assets/muxharbor-256.png ~/.local/share/icons/hicolor/256x256/apps/muxharbor.png
 ```
 
-The `.desktop` file runs `muxdeck` from your `PATH` (e.g. after `cargo install`).
+The `.desktop` file runs `muxharbor` from your `PATH` (e.g. after `cargo install`).
 
 ### Uninstall
 
-- **Windows:** delete the unzipped folder and `%APPDATA%\muxdeck`.
-- **Linux:** run `cargo uninstall muxdeck` (if installed with cargo), then remove
+- **Windows:** delete the unzipped folder and `%APPDATA%\muxharbor`.
+- **Linux:** run `cargo uninstall muxharbor` (if installed with cargo), then remove
   the menu entry, icons and settings:
 
   ```sh
-  rm -f ~/.local/share/applications/muxdeck.desktop
-  rm -f ~/.local/share/icons/hicolor/*/apps/muxdeck.*
-  rm -rf ~/.config/muxdeck
+  rm -f ~/.local/share/applications/muxharbor.desktop
+  rm -f ~/.local/share/icons/hicolor/*/apps/muxharbor.*
+  rm -rf ~/.config/muxharbor
   ```
 
 tmux sessions keep running on their machines; uninstalling doesn't end them.
@@ -85,18 +85,20 @@ tmux sessions keep running on their machines; uninstalling doesn't end them.
 
 ## Configuration
 
-Known hosts are stored in `~/.config/muxdeck/config.toml`
-(Windows: `%APPDATA%\muxdeck\config\config.toml`).
+Known hosts are stored in `~/.config/muxharbor/config.toml`
+(Windows: `%APPDATA%\muxharbor\config\config.toml`). Muxharbor was called Muxdeck
+before version 0.2; hosts saved by it are taken over automatically, and its
+`muxdeck` settings folder can then be deleted.
 
 Environment variables:
 
 | Variable | Purpose |
 |---|---|
-| `MUXDECK_BACKEND=x11\|wayland` | force the display backend (default: X11 under WSL, otherwise automatic) |
+| `MUXHARBOR_BACKEND=x11\|wayland` | force the display backend (default: X11 under WSL, otherwise automatic) |
 | `ICED_BACKEND=tiny-skia` | software rendering (lower memory use on machines without GPU) |
-| `MUXDECK_PROFILE=1` | print rendering timings |
-| `MUXDECK_CONFIG_DIR` | alternative config directory |
-| `MUXDECK_LOCAL_SOCKET` | use a separate local tmux server (`tmux -L`) |
+| `MUXHARBOR_PROFILE=1` | print rendering timings |
+| `MUXHARBOR_CONFIG_DIR` | alternative config directory |
+| `MUXHARBOR_LOCAL_SOCKET` | use a separate local tmux server (`tmux -L`) |
 
 ## Project layout
 
@@ -104,14 +106,14 @@ Environment variables:
 |---|---|
 | `crates/tmux-control` | tmux control-mode protocol: parser, commands, layouts (no GUI dependencies) |
 | `crates/term-core` | per-pane terminal emulation, key and mouse encoding |
-| `crates/muxdeck` | the application |
+| `crates/muxharbor` | the application |
 | `assets/` | icon (SVG, PNGs, `.ico`, generated by `make_icon.py`) and `.desktop` file |
 
 ## Tests
 
 ```sh
 cargo test --workspace
-MUXDECK_TEST_HOST=myserver cargo test -p muxdeck live_session   # end-to-end over SSH
+MUXHARBOR_TEST_HOST=myserver cargo test -p muxharbor live_session   # end-to-end over SSH
 ```
 
 ## Code signing policy

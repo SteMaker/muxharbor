@@ -56,7 +56,7 @@ fn tmux_command_inner(host: &str, args: &[&str], long_lived: bool) -> tokio::pro
     if is_local(host) {
         let mut c = tokio::process::Command::new("wsl.exe");
         c.args(["-e", "tmux"]);
-        if let Ok(sock) = std::env::var("MUXDECK_LOCAL_SOCKET") {
+        if let Ok(sock) = std::env::var("MUXHARBOR_LOCAL_SOCKET") {
             c.args(["-L", &sock]);
         }
         c.args(args);
@@ -65,7 +65,7 @@ fn tmux_command_inner(host: &str, args: &[&str], long_lived: bool) -> tokio::pro
     if is_local(host) {
         let mut c = tokio::process::Command::new("tmux");
         // Optional separate server (tmux -L), e.g. for testing.
-        if let Ok(sock) = std::env::var("MUXDECK_LOCAL_SOCKET") {
+        if let Ok(sock) = std::env::var("MUXHARBOR_LOCAL_SOCKET") {
             c.args(["-L", &sock]);
         }
         c.args(args);

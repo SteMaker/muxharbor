@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generates the Muxdeck icon files in this folder (needs Pillow):
-muxdeck.svg (scalable), muxdeck-<N>.png, muxdeck.ico (Windows) and
-muxdeck-128.rgba (raw pixels for the window icon, embedded in the binary).
+"""Generates the Muxharbor icon files in this folder (needs Pillow):
+muxharbor.svg (scalable), muxharbor-<N>.png, muxharbor.ico (Windows) and
+muxharbor-128.rgba (raw pixels for the window icon, embedded in the binary).
 
 The design: a dark rounded square with tmux windows as tabs and three panes;
 the active pane is framed in teal and shows a prompt.
@@ -107,9 +107,9 @@ def svg():
 
 
 if __name__ == "__main__":
-    (HERE / "muxdeck.svg").write_text(svg())
+    (HERE / "muxharbor.svg").write_text(svg())
     for n in (16, 32, 48, 64, 128, 256, 512):
-        render(n).save(HERE / f"muxdeck-{n}.png", optimize=True)
+        render(n).save(HERE / f"muxharbor-{n}.png", optimize=True)
     ico = [render(n) for n in (16, 24, 32, 48, 64, 128, 256)]
-    ico[-1].save(HERE / "muxdeck.ico", sizes=[i.size for i in ico], append_images=ico[:-1])
-    (HERE / "muxdeck-128.rgba").write_bytes(render(128).tobytes())
+    ico[-1].save(HERE / "muxharbor.ico", sizes=[i.size for i in ico], append_images=ico[:-1])
+    (HERE / "muxharbor-128.rgba").write_bytes(render(128).tobytes())
