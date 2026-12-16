@@ -10,6 +10,9 @@ pub struct Config {
     /// Hosts the user has connected to (ssh alias / user@host / "local"), in display order.
     #[serde(default)]
     pub hosts: Vec<String>,
+    /// Zoom of the whole window (1.0 = 100 %); unset means 100 %.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<f32>,
 }
 
 impl Config {
@@ -50,6 +53,10 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<(), String> {
+        // Unit tests must never touch the user's real config.
+        if cfg!(test) {
+            return Ok(());
+        }
         let path = Self::path().ok_or("no config directory")?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

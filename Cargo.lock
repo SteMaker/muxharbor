@@ -1886,7 +1886,7 @@ dependencies = [
 
 [[package]]
 name = "muxharbor"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "directories",
  "iced",
@@ -3146,7 +3146,7 @@ dependencies = [
 
 [[package]]
 name = "term-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "alacritty_terminal",
 ]
@@ -3246,7 +3246,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tmux-control"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "tokio"

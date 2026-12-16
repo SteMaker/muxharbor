@@ -76,7 +76,9 @@ tmux sessions keep running on their machines; uninstalling doesn't end them.
 | `Ctrl+Shift+D` / `Ctrl+Shift+E` | split right / split down |
 | `Ctrl+Shift+T` | new window |
 | `Ctrl+Shift+W` | close pane |
-| `Ctrl+Shift+Z` | zoom pane |
+| `Ctrl+Shift+Z` | zoom pane (tmux `resize-pane -Z`) |
+| `Ctrl+Shift+Plus` / `Ctrl+Shift+Minus`, `Ctrl` + mouse wheel | zoom the whole window in / out |
+| `Ctrl+Shift+0` | zoom back to 100 % |
 | `Ctrl+Shift+PageUp/PageDown` | previous / next window |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | copy / paste |
 | `Ctrl+Shift+P` | command bar |
@@ -85,7 +87,8 @@ tmux sessions keep running on their machines; uninstalling doesn't end them.
 
 ## Configuration
 
-Known hosts are stored in `~/.config/muxharbor/config.toml`
+Known hosts and the zoom level (also shown and adjustable at the bottom right of
+the window) are stored in `~/.config/muxharbor/config.toml`
 (Windows: `%APPDATA%\muxharbor\config\config.toml`). Muxharbor was called Muxdeck
 before version 0.2; hosts saved by it are taken over automatically, and its
 `muxdeck` settings folder can then be deleted.
@@ -95,6 +98,7 @@ Environment variables:
 | Variable | Purpose |
 |---|---|
 | `MUXHARBOR_BACKEND=x11\|wayland` | force the display backend (default: X11 under WSL, otherwise automatic) |
+| `WINIT_X11_SCALE_FACTOR=1.25` | base size of text and controls on X11, before zoom (default under WSL: `1` on every screen) |
 | `ICED_BACKEND=tiny-skia` | software rendering (lower memory use on machines without GPU) |
 | `MUXHARBOR_PROFILE=1` | print rendering timings |
 | `MUXHARBOR_CONFIG_DIR` | alternative config directory |

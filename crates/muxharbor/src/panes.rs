@@ -498,6 +498,10 @@ impl canvas::Program<Message> for PanesView<'_> {
                 if lines == 0 {
                     return None;
                 }
+                // Ctrl+wheel zooms, like in browsers and most terminals.
+                if mods.control() && !mods.shift() && !mods.alt() {
+                    return Some(Action::publish(Message::Zoom(lines.signum())).and_capture());
+                }
                 if self.reports_mouse(pane, mods) {
                     let (c, r, _) = self.cell_at(rect, pos);
                     let b = if lines > 0 { B::WheelUp } else { B::WheelDown };

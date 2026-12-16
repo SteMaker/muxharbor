@@ -40,9 +40,10 @@ fn main() -> iced::Result {
     iced::application(App::new, App::update, App::view)
         .title(App::title)
         .settings(iced::Settings { id: Some("muxharbor".into()), ..Default::default() })
-        .window(window_settings())
+        .window(window_settings(valid_zoom(Config::load().zoom)))
         .subscription(App::subscription)
         .theme(|_: &App| Theme::Dark)
+        .scale_factor(App::zoom)
         .run()
 }
 
@@ -66,6 +67,13 @@ fn select_display_backend() {
         if prefer_x11 && has_x11 {
             // Read only by winit at startup; no other threads exist yet.
             std::env::remove_var("WAYLAND_DISPLAY");
+            // Without Xft.dpi, winit derives a scale factor per monitor from its
+            // physical size. WSLg reports bogus sizes (0 mm for some screens), so the
+            // window would grow or shrink when moved between identical screens.
+            // Use one factor everywhere; WINIT_X11_SCALE_FACTOR still overrides it.
+            if is_wsl() && std::env::var_os("WINIT_X11_SCALE_FACTOR").is_none() {
+                std::env::set_var("WINIT_X11_SCALE_FACTOR", "1");
+            }
         }
     }
 }
@@ -77,9 +85,11 @@ fn is_wsl() -> bool {
             .is_ok_and(|r| r.to_ascii_lowercase().contains("microsoft"))
 }
 
-fn window_settings() -> iced::window::Settings {
+/// `zoom` scales the whole content, the window size included; divide it out so
+/// the window always opens at the same size on screen.
+fn window_settings(zoom: f32) -> iced::window::Settings {
     iced::window::Settings {
-        size: iced::Size::new(1200.0, 760.0),
+        size: iced::Size::new(1200.0 / zoom, 760.0 / zoom),
         icon: iced::window::icon::from_rgba(include_bytes!("../../../assets/muxharbor-128.rgba").to_vec(), 128, 128).ok(),
         // Application ID (Wayland) / WM_CLASS (X11), used by Linux desktops
         // for window grouping and matching the .desktop file.
@@ -145,6 +155,8 @@ pub enum Message {
     MiddleClick(PaneId),
     Copy,
     GridResized(u16, u16),
+    /// Zoom in (> 0), out (< 0) one step, or back to 100 % (0).
+    Zoom(i32),
     Key(keyboard::Event),
     FieldKey(FieldKey),
     Paste(Option<String>),
@@ -437,6 +449,7 @@ impl App {
                     return iced::clipboard::write(text);
                 }
             }
+            Message::Zoom(dir) => self.set_zoom(zoom_step(self.zoom(), dir)),
             Message::GridResized(c, r) => {
                 self.grid = Some((c, r));
                 if let Some(s) = self.session_mut() {
@@ -444,6 +457,9 @@ impl App {
                 }
             }
             Message::Key(keyboard::Event::KeyPressed { key, modified_key, modifiers, text, .. }) => {
+                if let Some(dir) = zoom_key(&key, modifiers) {
+                    return self.update(Message::Zoom(dir));
+                }
                 return self.key(keymap::effective_key(key, modified_key), modifiers, text.as_deref());
             }
             Message::Key(_) => {}
@@ -462,6 +478,21 @@ impl App {
             }
         }
         Task::none()
+    }
+
+    /// Zoom of the whole window, 1.0 = 100 %.
+    fn zoom(&self) -> f32 {
+        valid_zoom(self.config.zoom)
+    }
+
+    fn set_zoom(&mut self, zoom: f32) {
+        let zoom = (zoom != 1.0).then_some(zoom);
+        if zoom != self.config.zoom {
+            self.config.zoom = zoom;
+            if let Err(e) = self.config.save() {
+                eprintln!("muxharbor: could not save config: {e}");
+            }
+        }
     }
 
     fn act(&mut self, a: Act) -> Task<Message> {
@@ -496,6 +527,9 @@ impl App {
     /// the "New session" form, app shortcuts work, anything else is dropped. It
     /// must not end up in the terminal.
     fn field_key(&mut self, FieldKey { field, key, modifiers }: FieldKey) -> Task<Message> {
+        if let Some(dir) = zoom_key(&key, modifiers) {
+            return self.update(Message::Zoom(dir));
+        }
         if let Key::Named(Named::Tab) = key {
             // Two fields, so Tab and Shift+Tab both go to the other one.
             return if field == Some(Id::new(MACHINE_FIELD)) {
@@ -875,7 +909,8 @@ impl App {
                 .into();
         };
         let tb = |label: &'static str, act: Act, hint: &'static str| {
-            tip(button(text(label).size(13)).on_press(Act::into_msg(act)).style(button::secondary), hint)
+            let label = text(label).size(13).wrapping(iced::widget::text::Wrapping::None);
+            tip(button(label).on_press(Act::into_msg(act)).style(button::secondary), hint)
         };
         let sync_on = s.active_window.and_then(|w| s.windows.get(&w)).is_some_and(|w| w.synchronized);
         let toolbar = row![
@@ -885,12 +920,15 @@ impl App {
             tb("Close pane", Act::ClosePane, "Kill the active pane — prefix x  ·  Ctrl+Shift+W"),
             tb("Layout", Act::NextLayout, "Cycle pane layouts — prefix Space"),
             tb(if sync_on { "Sync: on" } else { "Sync: off" }, Act::ToggleSync, "Type into all panes of this window at once"),
-            space::horizontal(),
+            space().width(16),
             tb("New window", Act::NewWindow, "New window (tab) — prefix c  ·  Ctrl+Shift+T"),
             tb("Close window", Act::CloseWindow, "Kill the window and its panes — prefix &"),
             tb("Detach", Act::Detach, "Detach; session keeps running — prefix d"),
         ]
-        .spacing(4);
+        .spacing(4)
+        // Second row when zoomed in or the window is narrow.
+        .wrap()
+        .vertical_spacing(4);
 
         let mut tabs = row![].spacing(2);
         for w in s.ordered_windows() {
@@ -923,9 +961,62 @@ impl App {
             text(s.message.clone().unwrap_or_default()).size(12),
             text(if self.prefix_mode { "  PREFIX" } else { "" }).size(12),
             text(self.grid.map(|(c, r)| format!("  {c}×{r}")).unwrap_or_default()).size(12),
-        ];
+            space::horizontal().width(12),
+            self.zoom_control(),
+        ]
+        .align_y(iced::Alignment::Center);
 
         column![toolbar, tabs, view, cmd, status].spacing(4).padding(6).into()
+    }
+}
+
+impl App {
+    /// "− 100 % +" in the status bar; a click on the percentage resets to 100 %.
+    fn zoom_control(&self) -> Element<'_, Message> {
+        let small = |label: String, msg: Message| button(text(label).size(12)).padding([0, 6]).on_press(msg).style(button::text);
+        let pct = format!("{:.0} %", self.zoom() * 100.0);
+        row![
+            tip_at(small("−".into(), Message::Zoom(-1)), "Zoom out  ·  Ctrl+Shift+Minus or Ctrl+wheel", tooltip::Position::Top),
+            tip_at(small(pct, Message::Zoom(0)), "Reset zoom to 100 %  ·  Ctrl+Shift+0", tooltip::Position::Top),
+            tip_at(small("+".into(), Message::Zoom(1)), "Zoom in  ·  Ctrl+Shift+Plus or Ctrl+wheel", tooltip::Position::Top),
+        ]
+        .align_y(iced::Alignment::Center)
+        .into()
+    }
+}
+
+/// Zoom levels, as in web browsers.
+const ZOOM_STEPS: [f32; 13] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+
+/// The configured zoom, limited to the supported range.
+fn valid_zoom(zoom: Option<f32>) -> f32 {
+    zoom.filter(|z| z.is_finite()).unwrap_or(1.0).clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1])
+}
+
+/// The next zoom level in direction `dir` (0 = back to 100 %).
+fn zoom_step(current: f32, dir: i32) -> f32 {
+    match dir.signum() {
+        0 => 1.0,
+        1 => ZOOM_STEPS.iter().copied().find(|&z| z > current + 0.001).unwrap_or(current),
+        _ => ZOOM_STEPS.iter().rev().copied().find(|&z| z < current - 0.001).unwrap_or(current),
+    }
+}
+
+/// Ctrl+Shift with Plus, Minus or 0. Uses the key without Shift applied, so this
+/// works on keyboards where "+" is a key of its own as well as where it is
+/// Shift+"=" (the numpad keys work too).
+fn zoom_key(key: &Key, mods: Modifiers) -> Option<i32> {
+    if !(mods.control() && mods.shift()) || mods.alt() {
+        return None;
+    }
+    match key {
+        Key::Character(c) => match c.as_str() {
+            "+" | "=" => Some(1),
+            "-" => Some(-1),
+            "0" => Some(0),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -1110,5 +1201,37 @@ mod tests {
         assert_eq!(confirm_inner(r#"confirm-before -p "kill-window #W? (y/n)" kill-window"#).as_deref(), Some("kill-window"));
         assert_eq!(prefix_bytes(&KeyName("C-b".into())), Some(vec![2]));
         assert_eq!(prefix_bytes(&KeyName("C-a".into())), Some(vec![1]));
+    }
+
+    #[test]
+    fn zoom_steps_and_keys() {
+        assert_eq!(zoom_step(1.0, 1), 1.1);
+        assert_eq!(zoom_step(1.0, -1), 0.9);
+        assert_eq!(zoom_step(1.3, -1), 1.25);
+        assert_eq!(zoom_step(3.0, 1), 3.0);
+        assert_eq!(zoom_step(0.5, -1), 0.5);
+        assert_eq!(zoom_step(2.0, 0), 1.0);
+        assert_eq!(valid_zoom(Some(9.0)), 3.0);
+        assert_eq!(valid_zoom(Some(f32::NAN)), 1.0);
+        let cs = Modifiers::CTRL | Modifiers::SHIFT;
+        let ch = |c: &str| Key::Character(c.into());
+        assert_eq!(zoom_key(&ch("="), cs), Some(1));
+        assert_eq!(zoom_key(&ch("+"), cs), Some(1));
+        assert_eq!(zoom_key(&ch("-"), cs), Some(-1));
+        assert_eq!(zoom_key(&ch("0"), cs), Some(0));
+        // Plain Ctrl+- is the terminal's (e.g. undo in emacs).
+        assert_eq!(zoom_key(&ch("-"), Modifiers::CTRL), None);
+    }
+
+    #[test]
+    fn zoom_is_kept_in_the_config() {
+        let mut ui = Ui::new();
+        assert_eq!(ui.app.zoom(), 1.0);
+        let _ = ui.app.update(Message::Zoom(1));
+        let _ = ui.app.update(Message::Zoom(1));
+        assert_eq!(ui.app.zoom(), 1.25);
+        assert_eq!(ui.app.config.zoom, Some(1.25));
+        let _ = ui.app.update(Message::Zoom(0));
+        assert_eq!(ui.app.config.zoom, None);
     }
 }
